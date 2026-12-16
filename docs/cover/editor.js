@@ -39,9 +39,45 @@
   $('export-medium').addEventListener('click',()=>exportPNG('9:15'));$('export-full').addEventListener('click',()=>exportPNG('9:16'));$('export-crop').addEventListener('click',()=>exportPNG('3:4'));
   document.addEventListener('keydown',e=>{if(!(e.metaKey||e.ctrlKey))return;if(e.key.toLowerCase()==='s'){e.preventDefault();save();return;}const editing=e.target.matches('input,textarea,[contenteditable="true"]');if(editing)return;if(e.key.toLowerCase()==='z'){e.preventDefault();restore(e.shiftKey?'redo':'undo');}else if(e.key.toLowerCase()==='y'){e.preventDefault();restore('redo');}});
   function applyAiPatch(patch){if(loading)throw new Error('项目正在加载');if(!patch||!Array.isArray(patch.layers))throw new Error('AI 更新需要 layers 数组');const next=clone(project),skipped=[],updated=[];for(const update of patch.layers){const target=next.layers.find(l=>l.id===update.id);if(!target)throw new Error('未知图层');if(target.locked){skipped.push(target.id);continue;}for(const field of R.editable){if(field!=='locked'&&Object.prototype.hasOwnProperty.call(update,field))target[field]=update[field];}updated.push(target.id);}const valid=R.validateProject(next);if(updated.length){record();project=valid;syncPanel();render();}return {skipped,updated};}
-  async function start(){syncPanel();render();let seedError=null,fontError=null;try{if(window.TALENT_SIGNAL_SEED)await setProject(window.TALENT_SIGNAL_SEED,{history:false});}catch(err){seedError=err;}
-    try{const fonts=window.TALENT_SIGNAL_FONTS;const covers=(f,weight)=>{const values=String(f.weight).trim().split(/\s+/).map(Number);return f.family==='TS Sans SC'&&(values.length===1?values[0]===weight:values.length===2&&values[0]<=weight&&values[1]>=weight);};if(!Array.isArray(fonts)||!fonts.some(f=>covers(f,400))||!fonts.some(f=>covers(f,900)))throw new Error('缺少本地字体 fonts.js（需要 TS Sans SC 覆盖 400 / 900 字重）');await Promise.all(fonts.map(async f=>{const weights=String(f.weight).trim().split(/\s+/).map(Number);if(typeof f.family!=='string'||!f.family.trim()||weights.length<1||weights.length>2||weights.some(n=>!Number.isFinite(n)||n<1||n>1000)||(weights.length===2&&weights[0]>weights[1]))throw new Error('字体配置不正确');let data;if(typeof f.url==='string'){if(!['fonts/NotoSansSC-Variable.ttf','fonts/Inter-Variable.ttf'].includes(f.url))throw new Error('仅允许随包字体路径');data=f.url;}else{if(typeof f.data!=='string')throw new Error('字体数据无效');data=f.data.startsWith('data:')?f.data:'data:font/woff2;base64,'+f.data;if(!/^data:(font\/[a-z0-9.-]+|application\/octet-stream);base64,[A-Za-z0-9+/=\r\n]+$/i.test(data))throw new Error('字体必须为本地数据');}const face=new FontFace(f.family,'url('+data+')',{weight:String(f.weight),style:'normal'});await face.load();document.fonts.add(face);}));await document.fonts.ready;fontsReady=true;}catch(err){fontError=err;}
-    if(fontError)status('字体加载失败：'+fontError.message+'。PNG 导出已停用。',true);else if(seedError)status('初始项目未载入：'+seedError.message,true);else status(image?'已就绪 · 所有编辑和导出仅在本机进行':'字体已就绪 · 请上传背景图');undo=[];redo=[];render();return {fontsReady,seedError:seedError?seedError.message:null,fontError:fontError?fontError.message:null};
+  async function initializeProject() {
+    syncPanel();
+    render();
+    let seedError = null;
+    try {
+      if (window.TALENT_SIGNAL_SEED) await setProject(window.TALENT_SIGNAL_SEED, {history:false});
+    } catch (error) {
+      seedError = error;
+    }
+    return seedError;
   }
-  window.coverEditor={getProject:()=>clone(project),setProject,render,exportCanvas,applyAiPatch,ready:null};window.coverEditor.ready=start();
+
+  async function loadProjectFonts(seedError) {
+    let fontError = null;
+    status('正在加载本地字体…');
+    try{const fonts=window.TALENT_SIGNAL_FONTS;const covers=(f,weight)=>{const values=String(f.weight).trim().split(/\s+/).map(Number);return f.family==='TS Sans SC'&&(values.length===1?values[0]===weight:values.length===2&&values[0]<=weight&&values[1]>=weight);};if(!Array.isArray(fonts)||!fonts.some(f=>covers(f,400))||!fonts.some(f=>covers(f,900)))throw new Error('缺少本地字体 fonts.js（需要 TS Sans SC 覆盖 400 / 900 字重）');await Promise.all(fonts.map(async f=>{const weights=String(f.weight).trim().split(/\s+/).map(Number);if(typeof f.family!=='string'||!f.family.trim()||weights.length<1||weights.length>2||weights.some(n=>!Number.isFinite(n)||n<1||n>1000)||(weights.length===2&&weights[0]>weights[1]))throw new Error('字体配置不正确');let data;if(typeof f.url==='string'){if(!['fonts/NotoSansSC-Variable.ttf','fonts/Inter-Variable.ttf'].includes(f.url))throw new Error('仅允许随包字体路径');data=f.url;}else{if(typeof f.data!=='string')throw new Error('字体数据无效');data=f.data.startsWith('data:')?f.data:'data:font/woff2;base64,'+f.data;if(!/^data:(font\/[a-z0-9.-]+|application\/octet-stream);base64,[A-Za-z0-9+/=\r\n]+$/i.test(data))throw new Error('字体必须为本地数据');}const face=new FontFace(f.family,'url('+data+')',{weight:String(f.weight),style:'normal'});await face.load();document.fonts.add(face);}));await document.fonts.ready;fontsReady=true;}catch(err){fontError=err;}
+    if (fontError) status('字体加载失败：'+fontError.message+'。PNG 导出已停用。',true);
+    else if (seedError) status('初始项目未载入：'+seedError.message,true);
+    else status(image?'已就绪 · 所有编辑和导出仅在本机进行':'字体已就绪 · 请上传背景图');
+    render();
+    return {fontsReady,seedError:seedError?.message ?? null,fontError:fontError?.message ?? null};
+  }
+
+  let fontStatus = 'idle';
+  let fontRequest;
+  const stateReady = initializeProject();
+  function loadFonts() {
+    if (!fontRequest) {
+      fontStatus = 'loading';
+      fontRequest = stateReady.then(loadProjectFonts).then(result => {
+        fontStatus = result.fontsReady ? 'ready' : 'failed';
+        return result;
+      });
+    }
+    return fontRequest;
+  }
+  window.coverEditor = {
+    getProject:()=>clone(project), setProject, render, exportCanvas, applyAiPatch,
+    stateReady, loadFonts, getFontStatus:()=>fontStatus, get ready(){return loadFonts();}
+  };
+  if (window.parent === window) void loadFonts();
 })();

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id), C=window.StudioCore;
-  let cover,body,ready=false,busy=false,lastSaved='',timer,db,urls=[],storageBroken=false;
+  let cover,body,coverFonts,ready=false,busy=false,lastSaved='',timer,db,urls=[],storageBroken=false;
   const status=(text,error=false)=>{$('status').textContent=text;$('status').classList.toggle('error',error);};
   const snapshot=()=>({kind:'talent-signal-studio',schemaVersion:1,name:$('name').value,coverRatio:$('ratio').value,cover:cover.getProject(),body:body.getProject()});
   const filename=()=>($('name').value||'Talent-Signal').replace(/[\\/:*?"<>|\x00-\x1f]/g,'-');
@@ -25,27 +25,58 @@
     catch(e){await cover.setProject(old.cover);await body.setProject(old.body);throw e;}
   }
   function canvasBlob(canvas,mime){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('封面编码失败')),mime,.96));}
+  function prepareCoverFonts() {
+    if (!coverFonts) {
+      coverFonts = cover.loadFonts();
+      coverFonts.then(() => {
+        if ($('exportDialog').open) syncExportScopes();
+      });
+    }
+    return coverFonts;
+  }
+  function coverUnavailableMessage() {
+    return cover.getFontStatus() === 'failed' ? '封面字体加载失败，正文仍可导出。' :
+      '正在加载封面字体，正文仍可导出。';
+  }
   async function *entries(scope,mime){let n=1;const ext=mime==='image/jpeg'?'jpg':'png';
-    if(scope!=='body'){yield {name:'01-封面.'+ext,blob:await canvasBlob(cover.exportCanvas($('ratio').value),mime)};n++;}
+    if(scope!=='body'){
+      const {fontsReady,fontError}=await prepareCoverFonts();
+      if(!fontsReady)throw Error('封面字体加载失败：'+fontError);
+      yield {name:'01-封面.'+ext,blob:await canvasBlob(cover.exportCanvas($('ratio').value),mime)};
+      n++;
+    }
     if(scope!=='cover'){for await(const blob of body.exportBlobs(mime)){status('正在渲染第 '+n+' 张…');yield {name:String(n++).padStart(2,'0')+'-正文.'+ext,blob};}}
   }
   async function preview(){
     if(busy||!ready)return;setBusy(true);urls.forEach(URL.revokeObjectURL);urls=[];$('gallery').replaceChildren();
     try{
-      if(!cover.getProject().background.src){const p=document.createElement('p');p.className='empty';p.textContent='封面尚未上传背景。请在「封面」中编辑；正文仍可单独导出。';$('gallery').append(p);}
-      const scope=cover.getProject().background.src?'all':'body';
+      const hasCover=Boolean(cover.getProject().background.src);
+      const includeCover=hasCover&&cover.getFontStatus()==='ready';
+      if(!includeCover){
+        const p=document.createElement('p');
+        p.className='empty';
+        if(hasCover){
+          void prepareCoverFonts();
+          p.textContent=coverUnavailableMessage();
+          if(cover.getFontStatus()!=='failed')p.textContent+='封面字体就绪后可刷新预览。';
+        }else p.textContent='封面尚未上传背景。请在「封面」中编辑；正文仍可单独导出。';
+        $('gallery').append(p);
+      }
+      const scope=includeCover?'all':'body';
       for await(const entry of entries(scope,'image/png')){
         const bitmap=await createImageBitmap(entry.blob),canvas=document.createElement('canvas');canvas.width=360;canvas.height=Math.round(bitmap.height*360/bitmap.width);canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
         const url=URL.createObjectURL(await canvasBlob(canvas,'image/png'));urls.push(url);
         const figure=document.createElement('figure'),img=new Image(),caption=document.createElement('figcaption');img.src=url;img.alt=entry.name;caption.textContent=entry.name;figure.append(img,caption);$('gallery').append(figure);
-      }status('预览已更新 · 封面与正文比例一致');
+      }status(includeCover?'预览已更新 · 封面与正文比例一致':'预览已更新 · 正文');
     }catch(e){status('预览失败：'+e.message,true);}finally{setBusy(false);}
   }
   function tab(id){
     if(busy)return;
-    document.querySelectorAll('.panel').forEach(p=>{p.classList.toggle('active',p.id===id);p.inert=p.id!==id;});
+    document.querySelectorAll('.panel').forEach(p=>{p.classList.toggle('active',p.id===id);p.inert=!ready||p.id!==id;});
     document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===id)));
-    if(id==='body'&&body)body.refresh();if(id==='preview')preview();
+    if(id==='cover'&&ready)void prepareCoverFonts();
+    if(id==='body'&&ready)body.refresh();
+    if(id==='preview')void preview();
   }
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
   $('refresh').onclick=preview;
@@ -65,10 +96,16 @@
     finally{setBusy(false);if(loaded)void autosave(true);}
   };
   $('name').oninput=changed;$('ratio').onchange=()=>{body.setRatio($('ratio').value);$('cover').contentDocument.getElementById($('ratio').value==='3:4'?'crop':$('ratio').value==='9:15'?'medium':'full').click();changed();status('比例已更新 · 请检查分页及封面中央裁切');if($('preview').classList.contains('active'))preview();};
-  $('export').onclick=()=>{
+  function syncExportScopes(){
     const hasCover=Boolean(cover.getProject().background.src);
-    for(const option of $('scope').options)option.disabled=!hasCover&&option.value!=='body';
-    if(!hasCover)$('scope').value='body';
+    const includeCover=hasCover&&cover.getFontStatus()==='ready';
+    for(const option of $('scope').options)option.disabled=!includeCover&&option.value!=='body';
+    if(!includeCover)$('scope').value='body';
+    $('exportReadiness').textContent=hasCover&&!includeCover?coverUnavailableMessage():'';
+  }
+  $('export').onclick=()=>{
+    if(cover.getProject().background.src)void prepareCoverFonts();
+    syncExportScopes();
     $('exportDialog').showModal();
   };
   $('scope').onchange=()=>{};
@@ -83,10 +120,20 @@
   function shortcut(e){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$('save').click();}}
   document.addEventListener('keydown',shortcut);
   window.addEventListener('beforeunload',e=>{if(ready&&JSON.stringify(snapshot())!==lastSaved){e.preventDefault();e.returnValue='';}});
-  async function waitApi(frame,key){for(let i=0;i<600;i++){const api=frame.contentWindow?.[key];if(api?.ready){const result=await api.ready;if(result?.fontError)throw Error(result.fontError);return api;}await new Promise(r=>setTimeout(r,100));}throw Error('编辑器加载超时，请刷新页面');}
+  async function waitApi(frame,key,readyKey){
+    for(let i=0;i<600;i++){
+      const api=frame.contentWindow?.[key];
+      if(api?.[readyKey]){await api[readyKey];return api;}
+      await new Promise(r=>setTimeout(r,100));
+    }
+    throw Error('编辑器加载超时，请刷新页面');
+  }
   (async()=>{
     try{
-      [cover,body]=await Promise.all([waitApi($('cover'),'coverEditor'),waitApi($('body'),'bodyEditor')]);
+      [cover,body]=await Promise.all([
+        waitApi($('cover'),'coverEditor','stateReady'),
+        waitApi($('body'),'bodyEditor','ready'),
+      ]);
       let restored;
       try{db=await connectDb();const saved=await store('readonly',s=>s.get('current'));if(saved)restored=await applyProject(saved);}
       catch(e){storageBroken=true;status('草稿恢复不可用：'+e.message+'；请用项目文件保存',true);}
@@ -96,6 +143,8 @@
       // Catch programmatic changes / undo as well as UI events, without modifying the cover engine.
       setInterval(()=>autosave($('status').classList.contains('error')),2500);
       window.studio={getProject:snapshot,applyProject:async raw=>{if(busy)throw Error('正在处理');setBusy(true);try{await applyProject(raw);}finally{setBusy(false);changed();}},exportEntries:entries,ready:true};
+      const activeTab=document.querySelector('[data-tab][aria-selected=true]').dataset.tab;
+      tab(activeTab);
     }catch(e){status('加载失败：'+e.message,true);}
   })();
 })();
