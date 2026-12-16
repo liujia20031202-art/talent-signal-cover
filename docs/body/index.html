@@ -403,7 +403,7 @@
       var(--highlight-color) calc(50% + var(--highlight-thickness) / 2),
       transparent calc(50% + var(--highlight-thickness) / 2)
     );
-    padding: 0 var(--highlight-padding);
+    padding: 0.18em var(--highlight-padding);
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
@@ -933,8 +933,8 @@
 
     <div class="group">
       <span class="label">荧光笔</span>
-      <div class="row"><label for="highlightPadding">左右留白</label><input type="range" id="highlightPadding" min="0" max="0.8" step="0.01" value="0.22"><output id="highlightPaddingValue" for="highlightPadding">0.22 em</output></div>
-      <div class="row"><label for="highlightThickness">色带厚度</label><input type="range" id="highlightThickness" min="20" max="100" step="1" value="96"><output id="highlightThicknessValue" for="highlightThickness">96%</output></div>
+      <div class="row"><label for="highlightPadding">左右留白</label><input type="range" id="highlightPadding" min="0" max="0.8" step="0.01" value="0.32"><output id="highlightPaddingValue" for="highlightPadding">0.32 em</output></div>
+      <div class="row"><label for="highlightThickness">色带厚度</label><input type="range" id="highlightThickness" min="20" max="100" step="1" value="100"><output id="highlightThicknessValue" for="highlightThickness">100%</output></div>
     </div>
     <div class="group" id="pageLayoutPanel">
       <span class="label">页边距与分页</span>
@@ -1678,8 +1678,8 @@
   }
   let pageRatio='9:16'; const pageHeight=()=>pageRatio==='3:4'?1440:pageRatio==='9:15'?1800:1920; const PAGE_SAFETY_PX = 16;
   const layoutDefaults={marginTop:88,marginBottom:220,marginLeft:64,marginRight:64,pageMode:'auto'};
-  const highlightDefaults = {highlightPadding:'0.22', highlightThickness:'96'};
-  const highlightStyleVersion = 2;
+  const highlightDefaults = {highlightPadding:'0.32', highlightThickness:'100'};
+  const highlightStyleVersion = 3;
   let selectedManualPage=0;
   const manualParts = () => window.EditorWorkspace.splitManualPages($('text').value);
   function syncManualPages(){
@@ -2338,8 +2338,11 @@
 
   function restoreControlState(state) { pageRatio=['3:4','9:15'].includes(state.pageRatio)?state.pageRatio:'9:16';
     for (const [key, fallback] of Object.entries(layoutDefaults)) $(key).value = state[key] ?? fallback;
-    const previousPreset = !state.highlightStyleVersion &&
-      Number(state.highlightPadding) === 0.12 && Number(state.highlightThickness) === 86;
+    const savedPadding = Number(state.highlightPadding);
+    const savedThickness = Number(state.highlightThickness);
+    const previousPreset =
+      (!state.highlightStyleVersion && savedPadding === 0.12 && savedThickness === 86) ||
+      (Number(state.highlightStyleVersion) === 2 && savedPadding === 0.22 && savedThickness === 96);
     for (const [key, fallback] of Object.entries(highlightDefaults)) {
       $(key).value = (previousPreset ? undefined : state[key]) ?? fallback;
     }
