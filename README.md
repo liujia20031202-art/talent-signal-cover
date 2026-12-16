@@ -2,7 +2,7 @@
 
 ## 在线创作工作台
 
-[打开 Talent Signal Studio](https://jocelyn318.github.io/talent-signal-cover/)
+[打开 Talent Signal Studio](https://liujia20031202-art.github.io/talent-signal-cover/)
 
 一个入口完成标准封面编辑、Markdown正文排版、整组预览、整篇项目保存与ZIP导出。封面严格沿用本仓库的标准编辑器，不使用长图文原封面模块。网站由GitHub Pages托管，不依赖本机Python进程；源文件在 `docs/`，`main` 更新后自动发布。
 

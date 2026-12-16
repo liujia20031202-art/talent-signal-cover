@@ -4,7 +4,7 @@
 
 ## 直接在线使用（推荐）
 
-固定地址：<https://jocelyn318.github.io/talent-signal-cover/>
+[打开在线编辑器](https://liujia20031202-art.github.io/talent-signal-cover/)
 
 - 「封面」是我们的标准三文字层编辑器：64px初始栏目名、文字锁定/撤销、9:16与中央3:4；原长图文封面已停用。
 - 「正文」粘贴Markdown、添加图片、调整分页与字体。
