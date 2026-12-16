@@ -53,6 +53,14 @@ test('manual page markers respect line and fenced code boundaries', () => {
   assert.deepEqual([...editor.splitManualPages(text)], [inline + '\n' + code, '下一页']);
 });
 
+test('body numbers increment with zero padding while blank and textual labels are retained', () => {
+  assert.deepEqual([0,1,2,3].map(index => editor.formatPageNumber(' 01 ', index)), ['01','02','03','04']);
+  assert.equal(editor.formatPageNumber('099', 1), '100');
+  assert.equal(editor.formatPageNumber('9007199254740999', 1), '9007199254741000');
+  assert.equal(editor.formatPageNumber('特刊', 3), '特刊');
+  assert.equal(editor.formatPageNumber(' ', 0), '');
+});
+
 test('highlighting separate headings and paragraphs preserves line syntax and nested emphasis', () => {
   const input = '# 第一行\n\n第二行 **重点**';
   const formatted = editor.toggleFormat(input, 0, input.length, 'highlight');
@@ -78,8 +86,13 @@ test('highlight dimensions round trip and have defaults for old projects', () =>
   };
   assert.equal(core.validateBody(base).state.highlightPadding, '0.32');
   assert.equal(core.validateBody(base).state.highlightThickness, '100');
+  assert.equal(core.validateBody(base).state.highlightPreset, 'gold');
   const state = core.validateBody({...base, state:{...base.state, highlightPadding:'0.3', highlightThickness:'40'}}).state;
   assert.equal(state.highlightPadding,'0.3');
   assert.equal(state.highlightThickness,'40');
   assert.equal(core.validateBody({...base, state:{...base.state, highlightThickness:'100'}}).state.highlightThickness, '100');
+  for (const highlightPreset of ['orange','yellow']) {
+    assert.equal(core.validateBody({...base,state:{...base.state,highlightPreset}}).state.highlightPreset,highlightPreset);
+  }
+  assert.throws(() => core.validateBody({...base,state:{...base.state,highlightPreset:'unknown'}}), /颜色选项不正确/);
 });

@@ -18,6 +18,8 @@
       assert(Number.isFinite(n) && n >= min && n <= max, '荧光笔参数不正确：' + key);
       state[key] = String(n);
     }
+    state.highlightPreset ??= 'gold';
+    assert(['gold','orange','yellow'].includes(state.highlightPreset),'荧光笔颜色选项不正确');
     for(const key of ['customColor','customTextColor','headingColor'])assert(/^#[0-9a-f]{6}$/i.test(state[key]),'颜色格式不正确');
     for(const [key,choices] of Object.entries({bodyBackground:['paper','dark'],align:['left','center','justify'],weight:['300','400','600'],vAlign:['start','center'],textMode:['auto','light','dark','custom']}))assert(choices.includes(String(state[key])),'正文选项不正确：'+key);
     assert(typeof state.bodyFont==='string'&&state.bodyFont.length<60,'字体不正确');

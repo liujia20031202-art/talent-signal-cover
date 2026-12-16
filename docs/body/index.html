@@ -391,10 +391,23 @@
     font-weight: 500;
     letter-spacing: 0.04em;
   }
+  #poster {
+    --highlight-color: rgba(194, 186, 152, 0.94);
+    --highlight-ink: #181818;
+    --highlight-outline: #f2efe8;
+  }
+  #poster[data-highlight-preset="orange"] {
+    --highlight-color: #ba4621;
+    --highlight-ink: #ffffff;
+    --highlight-outline: #181818;
+  }
+  #poster[data-highlight-preset="yellow"] {
+    --highlight-color: #ecff56;
+  }
   .poster-page .body .zhen-highlight {
-    color: #181818;
+    color: var(--highlight-ink);
     letter-spacing: 0.01em;
-    -webkit-text-stroke: var(--highlight-outline-width, 0) #f2efe8;
+    -webkit-text-stroke: var(--highlight-outline-width, 0) var(--highlight-outline);
     paint-order: stroke fill;
     background: linear-gradient(
       180deg,
@@ -933,6 +946,12 @@
 
     <div class="group">
       <span class="label">荧光笔</span>
+      <label for="highlightPreset">颜色</label>
+      <select id="highlightPreset">
+        <option value="gold">原版浅金</option>
+        <option value="orange">真格橙</option>
+        <option value="yellow">荧光黄</option>
+      </select>
       <div class="row"><label for="highlightPadding">左右留白</label><input type="range" id="highlightPadding" min="0" max="0.8" step="0.01" value="0.32"><output id="highlightPaddingValue" for="highlightPadding">0.32 em</output></div>
       <div class="row"><label for="highlightThickness">色带厚度</label><input type="range" id="highlightThickness" min="20" max="100" step="1" value="100"><output id="highlightThicknessValue" for="highlightThickness">100%</output></div>
     </div>
@@ -956,8 +975,9 @@
     <div class="group">
       <span class="label">品牌标识</span>
       <p class="hint" style="margin-top:0">每一页底部固定显示 Zhen Origin Logo。</p>
-      <input type="text" id="archiveNum" placeholder="系列编号（如 001、002）" />
-      <p class="hint">底部标识居中显示，系列编号显示在每页右下角。</p>
+      <label for="archiveNum">正文起始编号</label>
+      <input type="text" id="archiveNum" maxlength="199" placeholder="例如 01" />
+      <p class="hint">纯数字按正文页递增（01、02、03）。文字按原样显示，留空隐藏编号。</p>
     </div>
 
     <div class="group">
@@ -993,7 +1013,7 @@
 </div>
 
 <script src="./assets/footer-brand.js?v=20260923-layout-1"></script>
-<script src="./assets/editor-workspace.js?v=20261215-stability-1"></script>
+<script src="./assets/editor-workspace.js?v=20261216-pagination-colors"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const poster = $('poster');
@@ -1185,10 +1205,16 @@
     const bodyLogoTone = luminance(main) > 0.5 ? 'white' : 'black';
     poster.style.color = main;
     poster.style.setProperty('--heading-color', $('headingColor').value);
-    const needsOutline = bodyBackground === 'dark' && Number($('highlightThickness').value) < 80;
+    const highlightPreset = $('highlightPreset').value;
+    poster.dataset.highlightPreset = highlightPreset;
+    const needsOutline = Number($('highlightThickness').value) < 80 &&
+      (highlightPreset === 'orange' ? bodyBackground === 'paper' : bodyBackground === 'dark');
     poster.style.setProperty('--highlight-outline-width', needsOutline ? '0.07em' : '0px');
+    const firstPageNumber = $('archiveNum').value;
+    let bodyPageIndex = 0;
     poster.querySelectorAll('.poster-page').forEach(page => {
       const isCover = page.classList.contains('cover-page');
+      const pageNumber = isCover ? '' : window.EditorWorkspace.formatPageNumber(firstPageNumber, bodyPageIndex++);
       const pageLogoTone = isCover ? 'white' : bodyLogoTone;
       applyFooterBrand(page, pageLogoTone);
       const coverBg = coverBackgroundColor();
@@ -1205,7 +1231,7 @@
       applyTextureToPage(page, isCover);
       const an = page.querySelector('.archive-num');
       if (an) {
-        an.textContent = $('archiveNum').value.trim();
+        an.textContent = pageNumber;
         an.style.color = isCover ? '#000000' : main;
       }
     });
@@ -1862,7 +1888,6 @@
       $(id + 'Value').value = value;
       poster.style.setProperty(id === 'highlightPadding' ? '--highlight-padding' : '--highlight-thickness', value);
     }
-    poster.style.setProperty('--highlight-color', 'rgba(194, 186, 152, 0.94)');
     for(const side of ['Top','Bottom','Left','Right']){
       const el=$('margin'+side),n=Number(el.value);
       const value=Math.max(Number(el.min),Math.min(Number(el.max),Number.isFinite(n)?n:layoutDefaults['margin'+side]));
@@ -1943,6 +1968,7 @@
   bindSeg('weightSeg', v => { poster.style.setProperty('--fw', v); render(); });
   bindSeg('vAlignSeg', v => render());
   for (const id of Object.keys(highlightDefaults)) $(id).addEventListener('input', scheduleBodyRender);
+  $('highlightPreset').addEventListener('change', applyTextColor);
   for(const key of Object.keys(layoutDefaults).filter(k=>k!=='pageMode'))$(key).addEventListener('change',()=>{const el=$(key);el.value=Math.max(Number(el.min),Math.min(Number(el.max),Number(el.value)||layoutDefaults[key]));render();scheduleDraftSave();});
   $('compactLayout').onclick=()=>{Object.entries({marginTop:64,marginBottom:160,marginLeft:64,marginRight:64}).forEach(([k,v])=>$(k).value=v);activateSegment('vAlignSeg','start');render();scheduleDraftSave();};
   $('pageMode').onchange = () => {
@@ -2244,6 +2270,7 @@
       vAlign: activeSegmentValue('vAlignSeg', 'center'), pageRatio,
       ...Object.fromEntries([...Object.keys(layoutDefaults), ...Object.keys(highlightDefaults)].map(k=>[k,$(k).value])),
       highlightStyleVersion,
+      highlightPreset: $('highlightPreset').value,
     };
   }
 
@@ -2343,6 +2370,9 @@
     for (const [key, fallback] of Object.entries(highlightDefaults)) {
       $(key).value = (previousPreset ? undefined : state[key]) ?? fallback;
     }
+    const highlightPreset = $('highlightPreset');
+    highlightPreset.value = state.highlightPreset ?? 'gold';
+    if (!highlightPreset.value) highlightPreset.value = 'gold';
     bodyBackground = state.bodyBackground === 'paper' ? 'paper' : 'dark';
     const valueIds = [
       'text', 'coverTitle', 'archiveNum',
@@ -3233,7 +3263,7 @@
     }, render, fitPreview, flush: flushBodyRender, exportPages, addPageBreak, format: applyMarkdownAction});
 
   // A small adapter exposes body-only state, never the retired cover implementation.
-  const bodyKeys = ['bodyBackground','text','archiveNum','bodyFont','bodyFontVersion','fs','lh','ls','pg','customColor','customTextColor','headingColor','textMode','articleLayoutVersion','align','weight','vAlign',...Object.keys(layoutDefaults),...Object.keys(highlightDefaults),'highlightStyleVersion','pageRatio'];
+  const bodyKeys = ['bodyBackground','text','archiveNum','bodyFont','bodyFontVersion','fs','lh','ls','pg','customColor','customTextColor','headingColor','textMode','articleLayoutVersion','align','weight','vAlign',...Object.keys(layoutDefaults),...Object.keys(highlightDefaults),'highlightStyleVersion','highlightPreset','pageRatio'];
   window.bodyEditor = {
     getProject() {
       const state = collectDraftState();

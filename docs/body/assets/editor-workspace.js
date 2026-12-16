@@ -9,7 +9,13 @@
       [...closing].every(char => char === fence[0]);
   };
   window.EditorWorkspace = { selectPages, createHistory, toggleFormat, insertPageBreak,
-    isPageBreak, fenceStart, fenceEnd, splitManualPages, init };
+    isPageBreak, fenceStart, fenceEnd, splitManualPages, formatPageNumber, init };
+
+  function formatPageNumber(value, pageIndex) {
+    const label = value.trim();
+    if (!/^\d+$/.test(label)) return label;
+    return (BigInt(label) + BigInt(pageIndex)).toString().padStart(label.length, '0');
+  }
 
   function insertPageBreak(value, start) {
     const before = value.slice(0, start), after = value.slice(start);
